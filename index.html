@@ -1,0 +1,1360 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>双人合作闯关跑酷 · Coop Runner</title>
+<style>
+  /* ===================== 基础与主题 ===================== */
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root {
+    --bg1: #1a1c2c; --bg2: #2a2f4a;
+    --panel: #14162a; --panel2: #1f2238;
+    --text: #eef0f8; --dim: #9aa0b8;
+    --red: #ef4444; --blue: #3b82f6; --gold: #fbbf24; --green: #4ade80;
+  }
+  html, body { height: 100%; }
+  body {
+    background: linear-gradient(160deg, var(--bg1), var(--bg2));
+    color: var(--text);
+    font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    user-select: none; -webkit-user-select: none;
+    overflow: hidden;
+  }
+  #app { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px; }
+
+  /* ===================== HUD ===================== */
+  #hud {
+    width: min(96vw, 960px);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    font-size: 14px; flex-wrap: wrap;
+  }
+  #hud .stat { color: var(--dim); }
+  #hud .stat b { color: var(--text); font-size: 16px; margin-left: 4px; }
+  #hud .stat.coop b { color: var(--gold); }
+  #hud .room-tag { color: var(--green); font-weight: 700; letter-spacing: 2px; }
+  #hud button {
+    background: var(--panel2); color: var(--text); border: 1px solid #33364f;
+    border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 14px;
+  }
+  #hud button:hover { border-color: var(--green); }
+
+  /* ===================== 画布 ===================== */
+  #canvas-wrap { position: relative; width: min(96vw, 960px); aspect-ratio: 16 / 9; }
+  #game {
+    display: block; width: 100%; height: 100%;
+    background: #14162a; border-radius: 14px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.5), 0 0 0 1px rgba(255,255,255,.06);
+    touch-action: none;
+  }
+
+  /* ===================== 触屏虚拟按键 ===================== */
+  #touch { display: none; width: min(96vw, 960px); justify-content: space-between; }
+  #touch .cluster { display: flex; gap: 8px; align-items: flex-end; }
+  #touch button {
+    width: 56px; height: 56px; border-radius: 50%;
+    background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.25);
+    color: #fff; font-size: 22px; touch-action: none;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #touch button.p1 { border-color: rgba(239,68,68,.7); }
+  #touch button.p2 { border-color: rgba(59,130,246,.7); }
+  #touch button:active { background: rgba(255,255,255,.3); }
+  #touch .col { display: flex; flex-direction: column; gap: 8px; }
+  #touch .row { display: flex; gap: 8px; }
+
+  /* ===================== 覆盖层（菜单/大厅/结算） ===================== */
+  .overlay {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(8,10,18,.82); backdrop-filter: blur(4px); z-index: 10;
+  }
+  .overlay.hidden { display: none; }
+  .panel {
+    background: var(--panel); border: 1px solid #33364f; border-radius: 18px;
+    padding: 30px 34px; width: min(92vw, 520px); max-height: 92vh; overflow-y: auto;
+    box-shadow: 0 24px 80px rgba(0,0,0,.6); text-align: center;
+  }
+  .panel h1 { font-size: 30px; margin-bottom: 6px; letter-spacing: 2px; }
+  .panel h1 .p1 { color: var(--red); } .panel h1 .p2 { color: var(--blue); }
+  .panel .sub { color: var(--dim); font-size: 14px; margin-bottom: 20px; line-height: 1.7; }
+  .panel .row { margin: 10px 0; }
+  .panel input {
+    width: 100%; padding: 12px; text-align: center; font-size: 18px; letter-spacing: 4px;
+    text-transform: uppercase; background: var(--panel2); color: var(--text);
+    border: 1px solid #33364f; border-radius: 10px; outline: none;
+  }
+  .panel input:focus { border-color: var(--green); }
+  .btn {
+    display: block; width: 100%; padding: 14px; margin: 9px 0; font-size: 16px;
+    border: none; border-radius: 12px; cursor: pointer; color: #fff; font-weight: 600;
+    background: linear-gradient(135deg, #3b4a6b, #2a3560); transition: transform .06s, filter .2s;
+  }
+  .btn:hover { filter: brightness(1.15); }
+  .btn:active { transform: scale(.98); }
+  .btn.primary { background: linear-gradient(135deg, #22c55e, #16a34a); }
+  .btn.red { background: linear-gradient(135deg, #ef4444, #b91c1c); }
+  .btn.blue { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
+  .btn.ghost { background: transparent; border: 1px solid #44476a; }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+  .btn.small { width: auto; display: inline-block; padding: 8px 16px; margin: 4px; font-size: 14px; }
+
+  .slot-card { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 12px; background: var(--panel2); margin: 8px 0; }
+  .dot { width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0; }
+  .dot.red { background: var(--red); } .dot.blue { background: var(--blue); } .dot.gray { background: #555; }
+  .slot-card .name { flex: 1; text-align: left; }
+  .slot-card .tag { font-size: 12px; color: var(--dim); }
+  .badge { font-size: 12px; padding: 3px 8px; border-radius: 20px; }
+  .badge.ready { background: rgba(74,222,128,.2); color: var(--green); }
+  .badge.wait { background: rgba(255,255,255,.1); color: var(--dim); }
+
+  .room-code { font-size: 40px; font-weight: 800; letter-spacing: 10px; color: var(--green); margin: 8px 0; }
+  .emoji-bar { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
+  .emoji-bar button { font-size: 22px; background: var(--panel2); border: 1px solid #33364f; border-radius: 10px; width: 46px; height: 46px; cursor: pointer; }
+  .emoji-bar button:hover { border-color: var(--green); }
+
+  .leaderboard { text-align: left; margin-top: 12px; }
+  .leaderboard .lb-row { display: flex; gap: 10px; padding: 6px 8px; border-bottom: 1px solid #262a42; font-size: 13px; }
+  .leaderboard .lb-row .rank { width: 22px; color: var(--gold); font-weight: 700; }
+  .leaderboard .lb-row .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .leaderboard .lb-row .sc { color: var(--green); font-weight: 700; }
+  .leaderboard .lb-row .tm { color: var(--dim); width: 44px; text-align: right; }
+
+  .msg { color: var(--gold); font-size: 13px; min-height: 18px; margin-top: 6px; }
+
+  @media (max-width: 600px) {
+    .panel { padding: 20px 18px; }
+    .panel h1 { font-size: 24px; }
+    .room-code { font-size: 30px; letter-spacing: 6px; }
+    #touch { display: flex; }
+  }
+  @media (pointer: coarse) { #touch { display: flex; } }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- 顶部信息栏 -->
+  <div id="hud">
+    <div class="stat">时间 <b id="hud-time">0s</b></div>
+    <div class="stat coop">配合 <b id="hud-coop">0</b></div>
+    <div class="stat">分数 <b id="hud-score">0</b></div>
+    <div class="stat">距离 <b id="hud-dist">0</b></div>
+    <div class="room-tag" id="hud-room"></div>
+    <button id="btn-mute" title="静音开关">🔊</button>
+  </div>
+
+  <!-- 游戏画布 -->
+  <div id="canvas-wrap"><canvas id="game"></canvas></div>
+
+  <!-- 触屏虚拟按键（手机） -->
+  <div id="touch">
+    <div class="cluster">
+      <div class="row">
+        <button class="p1" data-k="p1.left">◀</button>
+        <button class="p1" data-k="p1.right">▶</button>
+      </div>
+      <div class="col">
+        <button class="p1" data-k="p1.jump">▲</button>
+        <button class="p1" data-k="p1.down">▼</button>
+      </div>
+    </div>
+    <div class="cluster">
+      <div class="col">
+        <button class="p2" data-k="p2.jump">▲</button>
+        <button class="p2" data-k="p2.down">▼</button>
+      </div>
+      <div class="row">
+        <button class="p2" data-k="p2.left">◀</button>
+        <button class="p2" data-k="p2.right">▶</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== 主菜单 ===================== -->
+<div id="menu" class="overlay">
+  <div class="panel">
+    <h1>🤝 <span class="p1">合作</span>闯关<span class="p2">跑酷</span></h1>
+    <div class="sub">两名玩家必须相互配合才能通过障碍：搭人梯、踩机关、人肉桥、拉手救援。<br>单人是过不去的——找个搭档一起闯关吧！</div>
+    <button class="btn primary" id="btn-local">🎮 同屏双人（一台电脑）</button>
+    <button class="btn" id="btn-practice">🤖 单人练习（AI 队友）</button>
+    <button class="btn" id="btn-create">🌐 创建联机房间</button>
+    <div class="row">
+      <input id="join-code" maxlength="4" placeholder="输入 4 位房间号">
+    </div>
+    <button class="btn blue" id="btn-join">🔗 加入房间</button>
+    <div class="msg" id="menu-msg"></div>
+    <div class="sub" style="margin-top:16px;margin-bottom:0">
+      <b>玩家1</b>：A/D 左右 · W/空格 跳 · S 蹲/动作<br>
+      <b>玩家2</b>：←/→ 左右 · ↑ 跳 · ↓ 蹲/动作
+    </div>
+  </div>
+</div>
+
+<!-- ===================== 房间大厅 ===================== -->
+<div id="lobby" class="overlay hidden">
+  <div class="panel">
+    <h1>房间大厅</h1>
+    <div class="room-code" id="lobby-code">----</div>
+    <div class="sub">把房间号告诉队友，对方「加入房间」即可</div>
+    <div id="lobby-slots"></div>
+    <div class="row">
+      <span class="sub">选择关卡：</span>
+      <button class="btn small ghost" id="lv-1">第1关·入门</button>
+      <button class="btn small ghost" id="lv-2">第2关·机关</button>
+      <button class="btn small ghost" id="lv-3">第3关·综合</button>
+      <button class="btn small ghost" id="lv-4">第4关·进阶</button>
+      <button class="btn small ghost" id="lv-5">第5关·终局</button>
+    </div>
+    <button class="btn ghost" id="btn-ready">✅ 准备</button>
+    <button class="btn primary" id="btn-start" disabled>🚀 开始游戏</button>
+    <button class="btn ghost" id="btn-leave">🚪 离开房间</button>
+    <div class="msg" id="lobby-msg"></div>
+    <div class="emoji-bar">
+      <button data-emoji="👍">👍</button><button data-emoji="😂">😂</button>
+      <button data-emoji="❤️">❤️</button><button data-emoji="🔥">🔥</button><button data-emoji="😱">😱</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== 结算界面 ===================== -->
+<div id="complete" class="overlay hidden">
+  <div class="panel">
+    <h1>🎉 闯关成功！</h1>
+    <div class="sub" id="complete-stat"></div>
+    <div class="leaderboard" id="complete-lb"></div>
+    <button class="btn primary" id="btn-next">▶ 下一关</button>
+    <button class="btn ghost" id="btn-retry">🔄 重玩本关</button>
+    <button class="btn ghost" id="btn-menu">🏠 返回主菜单</button>
+  </div>
+</div>
+
+<!-- Socket.io 由本服务器提供；若直接双击打开（file://）则联机不可用，本地模式不受影响 -->
+<script src="/socket.io/socket.io.js"></script>
+<script>
+"use strict";
+
+/* =====================================================================
+ *  一、常量与可调参数
+ * ===================================================================*/
+const W = 960, H = 540;                 // 逻辑画布尺寸（16:9）
+const GRAVITY = 2200;                   // 重力加速度 px/s²
+const MOVE_SPEED = 235;                 // 水平移动速度
+const JUMP_VY = -620;                   // 起跳初速度（约 87px 高度）
+const STACK_JUMP_VY = -690;             // 踩头叠罗汉起跳（更高，约 139px）
+const PW = 26, PH = 34, CROUCH_H = 22;  // 角色尺寸 / 下蹲高度
+const PULL_RANGE = 170;                 // 拉人上来的垂直作用距离
+const RESCUE_RANGE = 130;               // 拉手救援的水平作用距离
+const HANG_TIME = 8;                    // 悬挂后等待救援的秒数
+const INVINCIBLE_MS = 2000;             // 撞障碍后无敌时长
+const LEVELS = buildLevels();           // 关卡数据（见下方）
+
+/* =====================================================================
+ *  二、全局状态
+ * ===================================================================*/
+let mode = "menu";        // menu | lobby | playing | complete
+let game = null;          // 当前游戏对象（createGame 生成）
+let currentLevelIndex = 0;
+let snapshots = { p1: [], p2: [] };  // 远端玩家插值缓冲
+
+const net = {            // 网络状态
+  socket: null, code: null, slot: null, token: null, name: "玩家",
+  connected: false, rejoinTried: false,
+};
+
+/* =====================================================================
+ *  三、输入系统
+ * ===================================================================*/
+const input = {
+  p1: { left: false, right: false, jump: false, down: false },
+  p2: { left: false, right: false, jump: false, down: false },
+};
+
+// 键盘映射：玩家1（WASD+空格）、玩家2（方向键）
+const KEYMAP = {
+  KeyA: "p1.left", KeyD: "p1.right", KeyW: "p1.jump", Space: "p1.jump", KeyS: "p1.down",
+  ArrowLeft: "p2.left", ArrowRight: "p2.right", ArrowUp: "p2.jump", ArrowDown: "p2.down",
+};
+
+function setInput(action, val) {
+  const [slot, k] = action.split(".");
+  input[slot][k] = val;
+}
+
+window.addEventListener("keydown", (e) => {
+  const a = KEYMAP[e.code];
+  if (a) { e.preventDefault(); if (!e.repeat) setInput(a, true); }
+});
+window.addEventListener("keyup", (e) => {
+  const a = KEYMAP[e.code];
+  if (a) { e.preventDefault(); setInput(a, false); }
+});
+window.addEventListener("blur", () => {  // 失焦释放所有按键，避免卡键
+  for (const s of ["p1", "p2"]) for (const k in input[s]) input[s][k] = false;
+});
+
+// 触屏虚拟按键
+document.querySelectorAll("#touch button").forEach((btn) => {
+  const a = btn.dataset.k;
+  const on = (e) => { e.preventDefault(); setInput(a, true); };
+  const off = (e) => { e.preventDefault(); setInput(a, false); };
+  btn.addEventListener("touchstart", on, { passive: false });
+  btn.addEventListener("touchend", off, { passive: false });
+  btn.addEventListener("touchcancel", off, { passive: false });
+});
+
+/* =====================================================================
+ *  四、音频系统（Web Audio 生成音效 + 循环 BGM，无音频文件）
+ * ===================================================================*/
+const AudioSys = {
+  ctx: null, master: null, muted: false, musicTimer: null, nextNoteTime: 0, step: 0,
+  init() {
+    if (this.ctx) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : 0.5;
+    this.master.connect(this.ctx.destination);
+  },
+  resume() { this.init(); if (this.ctx && this.ctx.state === "suspended") this.ctx.resume(); },
+  toggleMute() {
+    this.muted = !this.muted;
+    if (this.master) this.master.gain.value = this.muted ? 0 : 0.5;
+    document.getElementById("btn-mute").textContent = this.muted ? "🔇" : "🔊";
+    try { localStorage.setItem("coop-runner-muted", this.muted ? "1" : "0"); } catch (e) {}
+    return this.muted;
+  },
+  tone(freq, dur, type = "square", vol = 0.18, delay = 0, slide = 0) {
+    if (!this.ctx || !this.master) return;
+    const t = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(g); g.connect(this.master);
+    osc.start(t); osc.stop(t + dur);
+  },
+  sfx(name) {
+    if (this.muted) return;
+    this.init();
+    switch (name) {
+      case "jump": this.tone(300, 0.12, "square", 0.12, 0, 250); break;
+      case "land": this.tone(180, 0.08, "square", 0.10); break;
+      case "hit": this.tone(140, 0.25, "sawtooth", 0.2, 0, -80); break;
+      case "plate": this.tone(660, 0.08, "triangle", 0.15); this.tone(990, 0.1, "triangle", 0.12, 0.05); break;
+      case "gate": this.tone(220, 0.2, "sawtooth", 0.12, 0, 160); break;
+      case "bridge": this.tone(440, 0.1, "triangle", 0.14, 0, 120); break;
+      case "stack": this.tone(520, 0.1, "triangle", 0.15); this.tone(780, 0.12, "triangle", 0.12, 0.06); break;
+      case "rescue": this.tone(880, 0.1, "triangle", 0.16); this.tone(1320, 0.14, "triangle", 0.12, 0.07); break;
+      case "complete": [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.16, "triangle", 0.16, i * 0.12)); break;
+      case "click": this.tone(520, 0.06, "square", 0.1); break;
+    }
+  },
+  // 简单循环 BGM：调度一小节琶音
+  startMusic() {
+    if (this.musicTimer) return;
+    const melody = [262, 330, 392, 523, 392, 330, 294, 392];  // C大调五声
+    const bass = [131, 131, 165, 131, 147, 147, 98, 123];
+    this.nextNoteTime = this.ctx ? this.ctx.currentTime : 0;
+    this.musicTimer = setInterval(() => {
+      if (!this.ctx || this.muted) return;
+      while (this.nextNoteTime < this.ctx.currentTime + 0.3) {
+        const i = this.step % 8;
+        this.tone(melody[i], 0.18, "triangle", 0.10, Math.max(0, this.nextNoteTime - this.ctx.currentTime));
+        this.tone(bass[i], 0.22, "sine", 0.12, Math.max(0, this.nextNoteTime - this.ctx.currentTime));
+        this.nextNoteTime += 0.22;
+        this.step++;
+      }
+    }, 120);
+  },
+  stopMusic() { if (this.musicTimer) { clearInterval(this.musicTimer); this.musicTimer = null; } },
+};
+
+/* =====================================================================
+ *  五、关卡数据
+ * ===================================================================*/
+function buildLevels() {
+  const G = 500;                 // 地面顶部 y
+  const ground = (x, w) => ({ x, y: G, w, h: 40, solid: true });
+
+  return [
+    /* ---- 第 1 关：搭人梯 + 人肉桥 ---- */
+    {
+      name: "第1关 · 入门配合",
+      width: 2800,
+      deathY: 640,
+      spawn: { p1: { x: 80, y: G - PH }, p2: { x: 124, y: G - PH } },
+      platforms: [ground(0, 1550), ground(1750, 1050)],
+      walls: [{ x: 880, y: 390, w: 50, h: 110 }],   // 需叠罗汉翻越的高墙
+      bridges: [{ anchorL: { x: 1455, y: 480, w: 70, h: 60 }, anchorR: { x: 1770, y: 480, w: 70, h: 60 }, gapX: 1550, gapW: 200, plankY: G }],
+      plates: [], gates: [], spikes: [],
+      rescuePoints: [{ x: 1546, y: G }, { x: 1754, y: G }],
+      checkpoints: [{ x: 1000, y: G - PH }, { x: 1800, y: G - PH }],
+      goal: { x: 2650, y: 390, w: 70, h: 110 },
+    },
+    /* ---- 第 2 关：机关联动 + 拉手救援 ---- */
+    {
+      name: "第2关 · 机关与救援",
+      width: 3000,
+      deathY: 640,
+      spawn: { p1: { x: 60, y: G - PH }, p2: { x: 104, y: G - PH } },
+      platforms: [ground(0, 600), ground(720, 2280)],
+      walls: [],
+      bridges: [],
+      plates: [
+        { id: "A", x: 940, y: 478, w: 44, h: 22, gateId: "g1" },
+        { id: "B", x: 1560, y: 478, w: 44, h: 22, gateId: "g2" },
+      ],
+      gates: [
+        { id: "g1", x: 1210, y: 300, w: 50, h: 200, plateIds: ["A"], mode: "any", graceMs: 1800 },
+        { id: "g2", x: 1830, y: 300, w: 50, h: 200, plateIds: ["B"], mode: "any", graceMs: 1800 },
+      ],
+      spikes: [{ x: 2200, y: G - 14, w: 70, h: 14 }],
+      rescuePoints: [{ x: 596, y: G }, { x: 724, y: G }],
+      checkpoints: [{ x: 820, y: G - PH }, { x: 1920, y: G - PH }, { x: 2320, y: G - PH }],
+      goal: { x: 2850, y: 390, w: 70, h: 110 },
+    },
+    /* ---- 第 3 关：综合（叠罗汉+拉人+双人机关+桥） ---- */
+    {
+      name: "第3关 · 终极配合",
+      width: 3200,
+      deathY: 640,
+      spawn: { p1: { x: 50, y: G - PH }, p2: { x: 94, y: G - PH } },
+      platforms: [ground(0, 2350), ground(2650, 550)],
+      walls: [{ x: 500, y: 390, w: 50, h: 110 }],
+      bridges: [{ anchorL: { x: 2320, y: 480, w: 70, h: 60 }, anchorR: { x: 2660, y: 480, w: 70, h: 60 }, gapX: 2410, gapW: 240, plankY: G }],
+      plates: [
+        { id: "C", x: 1180, y: 478, w: 44, h: 22, gateId: "g3" },
+        { id: "D", x: 1280, y: 478, w: 44, h: 22, gateId: "g3" },
+      ],
+      gates: [{ id: "g3", x: 1500, y: 300, w: 50, h: 200, plateIds: ["C", "D"], mode: "all", graceMs: 400 }],
+      spikes: [{ x: 1980, y: G - 14, w: 90, h: 14 }],
+      rescuePoints: [{ x: 2406, y: G }, { x: 2654, y: G }],
+      checkpoints: [{ x: 600, y: G - PH }, { x: 1600, y: G - PH }, { x: 2120, y: G - PH }, { x: 2700, y: G - PH }],
+      goal: { x: 3050, y: 390, w: 70, h: 110 },
+    },
+    /* ---- 第 4 关：进阶（双墙 + 双门 + 桥 + 尖刺 + 救援，节奏更紧） ---- */
+    {
+      name: "第4关 · 机关重重",
+      width: 3600,
+      deathY: 640,
+      spawn: { p1: { x: 60, y: G - PH }, p2: { x: 104, y: G - PH } },
+      platforms: [ground(0, 1800), ground(2050, 550), ground(2700, 900)],
+      walls: [{ x: 420, y: 390, w: 50, h: 110 }, { x: 2350, y: 390, w: 50, h: 110 }],
+      bridges: [{ anchorL: { x: 1700, y: 480, w: 70, h: 60 }, anchorR: { x: 2110, y: 480, w: 70, h: 60 }, gapX: 1800, gapW: 250, plankY: G }],
+      plates: [
+        { id: "A", x: 620, y: 478, w: 44, h: 22, gateId: "g1" },
+        { id: "B", x: 2880, y: 478, w: 44, h: 22, gateId: "g2" },
+        { id: "C", x: 2960, y: 478, w: 44, h: 22, gateId: "g2" },
+      ],
+      gates: [
+        { id: "g1", x: 900, y: 300, w: 50, h: 200, plateIds: ["A"], mode: "any", graceMs: 1500 },
+        { id: "g2", x: 3250, y: 300, w: 50, h: 200, plateIds: ["B", "C"], mode: "all", graceMs: 400 },
+      ],
+      spikes: [{ x: 1500, y: G - 14, w: 90, h: 14 }],
+      rescuePoints: [{ x: 1796, y: G }, { x: 2054, y: G }, { x: 2596, y: G }, { x: 2704, y: G }],
+      checkpoints: [{ x: 480, y: G - PH }, { x: 960, y: G - PH }, { x: 2150, y: G - PH }, { x: 2800, y: G - PH }],
+      goal: { x: 3450, y: 390, w: 70, h: 110 },
+    },
+    /* ---- 第 5 关：终极（全部机制 + 最短机关时限 + 更宽断桥） ---- */
+    {
+      name: "第5关 · 终极考验",
+      width: 4200,
+      deathY: 640,
+      spawn: { p1: { x: 50, y: G - PH }, p2: { x: 94, y: G - PH } },
+      platforms: [ground(0, 800), ground(950, 850), ground(2100, 900), ground(3100, 1100)],
+      walls: [{ x: 450, y: 390, w: 50, h: 110 }, { x: 2800, y: 390, w: 50, h: 110 }],
+      bridges: [{ anchorL: { x: 1700, y: 480, w: 70, h: 60 }, anchorR: { x: 2160, y: 480, w: 70, h: 60 }, gapX: 1800, gapW: 300, plankY: G }],
+      plates: [
+        { id: "A", x: 1300, y: 478, w: 44, h: 22, gateId: "g1" },
+        { id: "B", x: 3250, y: 478, w: 44, h: 22, gateId: "g2" },
+        { id: "C", x: 3330, y: 478, w: 44, h: 22, gateId: "g2" },
+      ],
+      gates: [
+        { id: "g1", x: 1500, y: 300, w: 50, h: 200, plateIds: ["A"], mode: "any", graceMs: 1000 },
+        { id: "g2", x: 3550, y: 300, w: 50, h: 200, plateIds: ["B", "C"], mode: "all", graceMs: 400 },
+      ],
+      spikes: [{ x: 1050, y: G - 14, w: 80, h: 14 }, { x: 2250, y: G - 14, w: 80, h: 14 }],
+      rescuePoints: [{ x: 796, y: G }, { x: 954, y: G }, { x: 1896, y: G }, { x: 2104, y: G }, { x: 2996, y: G }, { x: 3104, y: G }],
+      checkpoints: [{ x: 820, y: G - PH }, { x: 1650, y: G - PH }, { x: 2200, y: G - PH }, { x: 3150, y: G - PH }],
+      goal: { x: 4050, y: 390, w: 70, h: 110 },
+    },
+  ];
+}
+
+/* =====================================================================
+ *  六、游戏对象
+ * ===================================================================*/
+function makePlayer(slot, x, y, color, dark) {
+  return {
+    slot, x, y, w: PW, h: PH, vx: 0, vy: 0, color, dark,
+    onGround: false, crouching: false, face: 1,
+    carrying: null, carriedBy: null,
+    state: "normal",            // normal | hanging | won
+    hangTimer: 0,
+    invincibleUntil: 0,
+    checkpoint: { x, y },
+    anim: 0,
+  };
+}
+
+function createGame(levelIndex, slotModes) {
+  // 深拷贝关卡数据，避免门的开合/桥的激活状态在重玩时残留
+  const level = JSON.parse(JSON.stringify(LEVELS[levelIndex]));
+  for (const g of level.gates) { g.open = false; g.openUntil = 0; g.latched = false; }
+  for (const b of level.bridges) b.active = false;
+  return {
+    level, levelIndex,
+    players: {
+      p1: makePlayer("p1", level.spawn.p1.x, level.spawn.p1.y, "#ef4444", "#b91c1c"),
+      p2: makePlayer("p2", level.spawn.p2.x, level.spawn.p2.y, "#3b82f6", "#1d4ed8"),
+    },
+    slotModes,            // { p1: 'local'|'ai'|'remote', p2: ... }
+    time: 0, coops: 0, score: 0,
+    checkpointIndex: -1,   // 当前已到达的检查点（-1 = 尚未到达任何检查点）
+    done: false,
+    popups: [],            // 视觉反馈飘字
+    sendAcc: 0,            // 网络发送累计
+  };
+}
+
+/* =====================================================================
+ *  七、几何与碰撞
+ * ===================================================================*/
+function aabb(ax, ay, aw, ah, bx, by, bw, bh) {
+  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+}
+
+// 计算当前所有实心碰撞体（平台 + 关闭的门 + 激活的桥）
+function computeSolids(game) {
+  const solids = [];
+  const { level, players } = game;
+  const pl = [players.p1, players.p2];
+  for (const s of level.platforms) solids.push(s);
+
+  for (const g of level.gates) {
+    updateGate(g, level, pl, game);
+    if (!g.open) solids.push({ x: g.x, y: g.y, w: g.w, h: g.h });
+  }
+  for (const b of level.bridges) {
+    const on = (a) => pl.some(p => p.state === "normal" && aabb(p.x, p.y, p.w, p.h, a.x, a.y, a.w, a.h));
+    const active = on(b.anchorL) || on(b.anchorR);  // 左右任一锚点有人顶着，桥就架起
+    if (active && !b.active) AudioSys.sfx("bridge");
+    b.active = active;
+    if (active) solids.push({ x: b.gapX, y: b.plankY, w: b.gapW, h: 20 });
+  }
+  return solids;
+}
+
+// 更新门的状态（踩下机关开门，含延时关门）
+function updateGate(g, level, players, game) {
+  const pressed = g.plateIds.some(id => {
+    const pl = level.plates.find(p => p.id === id);
+    return pl && players.some(p => p.state === "normal" && aabb(p.x, p.y, p.w, p.h, pl.x, pl.y, pl.w, pl.h));
+  });
+  const wasOpen = g.open;
+  const now = performance.now();
+  if (g.mode === "all") {
+    // 双人同按：一旦同时踩下就永久打开（否则都去踩板时没人能通过）
+    if (pressed) g.latched = true;
+    g.open = g.latched || pressed;
+  } else {
+    // 单人踩板：按下即开，松手后保留一段“宽限时间”让队友通过
+    if (pressed) g.openUntil = now + g.graceMs;
+    g.open = pressed || now < (g.openUntil || 0);
+  }
+  // 开门音效 + 视觉提示（开合跳变时触发一次）
+  if (!wasOpen && g.open) { AudioSys.sfx("gate"); showPopup(game, "🚪 门开了！", "#22c55e"); }
+}
+
+// 统计配合次数并广播
+function countCoop(game, type) {
+  game.coops++;
+  const text = { stack: "🙌 叠罗汉！", rescue: "🤝 救援！", pull: "⬆️ 拉人上来！", bridge: "🌉 人肉桥！" }[type] || "🤝 配合！";
+  showPopup(game, text, "#fbbf24");
+  if (net.socket && net.connected) net.socket.emit("coopEvent", { type });
+}
+
+function showPopup(game, text, color) {
+  const mid = (game.players.p1.x + game.players.p2.x) / 2;
+  game.popups.push({ x: mid, y: 200, text, color, born: performance.now() });
+}
+
+/* =====================================================================
+ *  八、物理与角色更新
+ * ===================================================================*/
+function moveAndCollide(p, dt, solids) {
+  p.onGround = false;
+  // 水平移动
+  p.x += p.vx * dt;
+  for (const s of solids) {
+    if (aabb(p.x, p.y, p.w, p.h, s.x, s.y, s.w, s.h)) {
+      if (p.vx > 0) p.x = s.x - p.w; else if (p.vx < 0) p.x = s.x + s.w;
+      p.vx = 0;
+    }
+  }
+  // 垂直移动
+  p.y += p.vy * dt;
+  for (const s of solids) {
+    if (aabb(p.x, p.y, p.w, p.h, s.x, s.y, s.w, s.h)) {
+      if (p.vy > 0) { p.y = s.y - p.h; p.vy = 0; p.onGround = true; }
+      else if (p.vy < 0) { p.y = s.y + s.h; p.vy = 0; }
+    }
+  }
+  // 关卡边界（左/右墙）
+  if (p.x < 0) { p.x = 0; p.vx = 0; }
+  if (p.x > gameBounds(game).width - p.w) { p.x = gameBounds(game).width - p.w; p.vx = 0; }
+}
+
+function gameBounds(game) { return { width: game.level.width, height: H }; }
+
+function updatePlayer(p, game, dt) {
+  if (p.state === "won" || p.state === "hanging") {
+    if (p.state === "hanging") {
+      p.hangTimer -= dt;
+      if (p.hangTimer <= 0) respawn(game, p);  // 无人救援则重生
+    }
+    return;
+  }
+
+  // 头顶被托举：位置跟随下方的玩家
+  const carrier = p.carriedBy;
+  if (carrier) {
+    const jumpPressed = game.slotModes[p.slot] === "local" ? input[p.slot].jump : false;
+    const move = game.slotModes[p.slot] === "local" ? (input[p.slot].left || input[p.slot].right) : false;
+    if (jumpPressed || move) {
+      // 从头顶跳开（叠罗汉跳跃，飞得更高）
+      p.carriedBy = null; carrier.carrying = null;
+      p.vy = STACK_JUMP_VY; p.vx = carrier.vx + (move ? (input[p.slot].right ? MOVE_SPEED : -MOVE_SPEED) : 0);
+      AudioSys.sfx("stack"); countCoop(game, "stack");
+    } else {
+      p.x = carrier.x + (carrier.w - p.w) / 2;
+      p.y = carrier.y - p.h;
+      p.vx = carrier.vx; p.vy = carrier.vy;
+      p.onGround = true;
+      return;
+    }
+  }
+
+  // 无敌计时
+  if (p.invincibleUntil > performance.now()) p.anim += dt;
+
+  // 输入（本地玩家）
+  let moveDir = 0;
+  if (game.slotModes[p.slot] === "local") {
+    const k = input[p.slot];
+    moveDir = (k.right ? 1 : 0) - (k.left ? 1 : 0);
+    if (moveDir !== 0) p.face = moveDir;
+    if (k.jump && p.onGround) { p.vy = JUMP_VY; p.onGround = false; AudioSys.sfx("jump"); }
+    // 下蹲 / 动作
+    const wantCrouch = k.down && p.onGround && !p.carrying;
+    setCrouch(p, wantCrouch);
+    if (k.down) doActions(game, p);   // 拉人 / 救援
+  } else if (game.slotModes[p.slot] === "ai") {
+    moveDir = 0; // AI 移动在 updateAI 里直接控制
+    setCrouch(p, false);
+  }
+
+  p.vx = moveDir * MOVE_SPEED;
+  p.vy += GRAVITY * dt;
+  moveAndCollide(p, dt, computeSolids(game));
+  if (p.onGround && p.vy === 0 && p.vx === 0) p.anim = 0;
+}
+
+function setCrouch(p, on) {
+  if (p.crouching === on) return;
+  p.crouching = on;
+  const nh = on ? CROUCH_H : PH;
+  p.y += (p.h - nh);  // 保持脚底不动
+  p.h = nh;
+}
+
+// 拉手救援 / 拉人上来（由按住「蹲/动作」键触发）
+function doActions(game, actor) {
+  const partner = actor.slot === "p1" ? game.players.p2 : game.players.p1;
+  if (!partner) return;
+  // 1) 拉手救援：队友悬挂中
+  if (partner.state === "hanging" && Math.abs(partner.x - actor.x) < RESCUE_RANGE) {
+    partner.state = "normal";
+    partner.hangTimer = 0;
+    partner.x = actor.x + actor.w * actor.face;
+    partner.y = actor.y + actor.h - partner.h;
+    partner.vy = 0; partner.carriedBy = null; partner.carrying = null;
+    partner.onGround = true;
+    AudioSys.sfx("rescue"); countCoop(game, "rescue");
+    return;
+  }
+  // 2) 拉人上来：队友在正下方低处
+  if (partner.state === "normal" && !partner.carriedBy && !partner.carrying && actor.onGround) {
+    const gap = partner.y - actor.y;
+    const hx = (partner.x + partner.w / 2) - (actor.x + actor.w / 2);
+    if (gap > 0 && gap < PULL_RANGE && Math.abs(hx) < 70) {
+      partner.x = actor.x + actor.w * actor.face;
+      partner.y = actor.y + actor.h - partner.h;
+      partner.vy = 0; partner.vx = 0; partner.onGround = true;
+      AudioSys.sfx("rescue"); countCoop(game, "pull");
+    }
+  }
+}
+
+// 叠罗汉：检测某玩家是否该站到另一玩家头顶
+function resolveStacking(game) {
+  // AI 模式用位置插值实现，不参与物理叠罗汉
+  if (game.slotModes.p1 === "ai" || game.slotModes.p2 === "ai") return;
+  const a = game.players.p1, b = game.players.p2;
+  tryStack(a, b);
+  tryStack(b, a);
+}
+function tryStack(base, top) {
+  if (base.state !== "normal" || top.state !== "normal") return;
+  if (base.carriedBy || top.carriedBy) return;       // 禁止三层
+  const overlap = top.x < base.x + base.w - 4 && top.x + top.w > base.x + 4;
+  const feet = top.y + top.h, head = base.y;
+  if (overlap && top.vy >= 0 && Math.abs(feet - head) < 12) {
+    top.carriedBy = base; base.carrying = top;
+    top.y = base.y - top.h; top.vy = 0; top.vx = base.vx;
+  }
+}
+
+// 危险物（尖刺）与掉落
+function checkHazards(game, p) {
+  const { level } = game;
+  for (const s of level.spikes) {
+    if (aabb(p.x + 4, p.y + 4, p.w - 8, p.h - 4, s.x, s.y, s.w, s.h)) {
+      if (performance.now() < p.invincibleUntil) continue;
+      hitPlayer(game, p);
+      return;
+    }
+  }
+  // 掉落深渊 → 悬挂等待救援
+  if (p.y > level.deathY) {
+    if (p.carriedBy) { p.carriedBy.carrying = null; p.carriedBy = null; }
+    const rp = nearestRescue(level, p.x);
+    p.state = "hanging";
+    p.x = rp.x - p.w / 2;
+    p.y = rp.y - p.h;
+    p.vx = 0; p.vy = 0;
+    p.hangTimer = HANG_TIME;
+    AudioSys.sfx("hit");
+  }
+}
+
+function nearestRescue(level, x) {
+  let best = level.rescuePoints[0];
+  let bd = Infinity;
+  for (const rp of level.rescuePoints) { const d = Math.abs(rp.x - x); if (d < bd) { bd = d; best = rp; } }
+  return best;
+}
+
+// 撞障碍：短暂无敌 + 回到检查点（而非结束游戏）
+function hitPlayer(game, p) {
+  AudioSys.sfx("hit");
+  p.invincibleUntil = performance.now() + INVINCIBLE_MS;
+  respawn(game, p);
+}
+
+function respawn(game, p) {
+  const cp = game.checkpointIndex >= 0 ? game.level.checkpoints[game.checkpointIndex] : null;
+  const pos = cp || game.level.spawn[p.slot];
+  p.x = pos.x; p.y = pos.y; p.vx = 0; p.vy = 0;
+  p.state = "normal"; p.hangTimer = 0;
+  p.carriedBy = null; p.carrying = null;
+  p.onGround = false;
+}
+
+// 检查点：玩家越过某个检查点则记录
+function updateCheckpoints(game) {
+  const level = game.level;
+  for (let i = game.checkpointIndex + 1; i < level.checkpoints.length; i++) {
+    if (game.players.p1.x >= level.checkpoints[i].x && game.players.p2.x >= level.checkpoints[i].x) {
+      game.checkpointIndex = i;
+    }
+  }
+}
+
+// 终点：两人同时（都在终点区域内）才算过关
+function checkGoal(game) {
+  const { level } = game;
+  const both = [game.players.p1, game.players.p2].every(p =>
+    p.state === "normal" && aabb(p.x, p.y, p.w, p.h, level.goal.x, level.goal.y, level.goal.w, level.goal.h));
+  if (both && !game.done) {
+    game.done = true;
+    game.players.p1.state = "won"; game.players.p2.state = "won";
+    AudioSys.sfx("complete");
+    const timeSec = Math.round(game.time);
+    game.score = Math.max(200, 3000 - timeSec * 8) + game.coops * 60;
+    onComplete(game);
+  }
+}
+
+/* =====================================================================
+ *  九、AI 队友（单人练习模式的简化助手，自动完成其分工且无敌）
+ * ===================================================================*/
+function updateAI(game, ai, human, dt) {
+  const level = game.level;
+  let tx = human.x - 34, ty = human.y;              // 默认跟在人类身后
+
+  if (human.state === "hanging") {
+    // 救援：走到悬挂点旁边，把人类拉回来
+    tx = human.x + 40; ty = human.y;
+    if (Math.abs(ai.x - tx) < 12) {
+      human.state = "normal"; human.hangTimer = 0;
+      human.x = ai.x + ai.w; human.y = ai.y + ai.h - human.h;
+      human.onGround = true; human.vy = 0; human.vx = 0;
+      AudioSys.sfx("rescue"); countCoop(game, "rescue");
+    }
+  } else {
+    // 前方有需叠罗汉的高墙 → AI 直接翻到墙顶，再把人类拉上来
+    const wall = level.walls.find(w => human.x < w.x && w.x - human.x < 160 && w.y < human.y);
+    if (wall) { tx = wall.x + wall.w / 2 - ai.w / 2; ty = wall.y - ai.h; }
+    else {
+      // 前方有关闭的门 → 站到对应机关板（双人门选离人类最远的那块）
+      const gate = level.gates.find(g => !g.open && human.x < g.x && g.x - human.x < 220);
+      if (gate) {
+        const plates = gate.plateIds.map(id => level.plates.find(p => p.id === id)).filter(Boolean);
+        if (plates.length) {
+          const target = plates.reduce((best, p) => Math.abs(p.x - human.x) > Math.abs(best.x - human.x) ? p : best, plates[0]);
+          tx = target.x + target.w / 2 - ai.w / 2; ty = target.y - ai.h;
+        }
+      } else {
+        // 前方有断桥 → 站到左边桥锚点，架桥让人类通过
+        const br = level.bridges.find(b => human.x < b.gapX && b.gapX - human.x < 260);
+        if (br) { tx = br.anchorL.x + br.anchorL.w / 2 - ai.w / 2; ty = br.anchorL.y - ai.h; }
+      }
+    }
+  }
+
+  // AI 是“幽灵助手”：位置直接平滑插值，不做完整物理，也不会受伤
+  ai.x += (tx - ai.x) * Math.min(1, dt * 10);
+  ai.y += (ty - ai.y) * Math.min(1, dt * 10);
+  ai.onGround = true; ai.vx = 0; ai.vy = 0;
+
+  // AI 站在高处（墙顶/高台）时，自动把下方的人类拉上来
+  if (human.state === "normal" && !human.carriedBy && ai.onGround && ai.y < human.y && (human.y - ai.y) < PULL_RANGE && Math.abs(ai.x - human.x) < 90) {
+    human.x = ai.x + ai.w; human.y = ai.y + ai.h - human.h;
+    human.onGround = true; human.vy = 0; human.vx = 0;
+    AudioSys.sfx("rescue"); countCoop(game, "pull");
+  }
+}
+
+/* =====================================================================
+ *  十、更新主循环
+ * ===================================================================*/
+function update(game, dt) {
+  game.time += dt;
+  const pl = [game.players.p1, game.players.p2];
+
+  // 更新各玩家
+  for (const p of pl) {
+    if (game.slotModes[p.slot] === "remote") continue;   // 远端玩家由插值驱动
+    if (game.slotModes[p.slot] === "ai") updateAI(game, p, p.slot === "p1" ? game.players.p2 : game.players.p1, dt);
+    else updatePlayer(p, game, dt);
+  }
+
+  // 远端玩家插值渲染（数据在 applyRemoteState 中填充）
+  for (const p of pl) {
+    if (game.slotModes[p.slot] === "remote") applyRemote(p);
+  }
+
+  resolveStacking(game);
+  // 危险物只影响本地真人玩家（AI 是幽灵助手，远端玩家由对方客户端自行判定）
+  for (const p of pl) if (game.slotModes[p.slot] === "local") checkHazards(game, p);
+  updateCheckpoints(game);
+  checkGoal(game);
+
+  // 网络发送自己的状态（约 30Hz）
+  if (net.socket && net.connected) {
+    game.sendAcc += dt;
+    if (game.sendAcc >= 1 / 30) {
+      game.sendAcc = 0;
+      const me = game.players[net.slot];
+      net.socket.emit("playerState", {
+        x: me.x, y: me.y, vx: me.vx, vy: me.vy,
+        h: me.h, crouching: me.crouching, face: me.face,
+        state: me.state, seq: (game._seq = (game._seq || 0) + 1),
+      });
+    }
+  }
+
+  updateHud();
+}
+
+/* ---- 远端玩家插值（延迟补偿：延迟约 100ms 渲染，平滑网络抖动） ---- */
+const INTERP_DELAY = 100;
+function pushSnapshot(slot, s) {
+  const arr = snapshots[slot];
+  arr.push({ t: performance.now() + INTERP_DELAY, x: s.x, y: s.y, vx: s.vx, vy: s.vy, h: s.h, crouching: s.crouching, face: s.face, state: s.state });
+  if (arr.length > 30) arr.shift();
+}
+function applyRemote(p) {
+  const arr = snapshots[p.slot];
+  const now = performance.now();
+  // 丢弃过期快照
+  while (arr.length > 1 && arr[1].t <= now) arr.shift();
+  if (arr.length === 0) return;
+  const a = arr[0], b = arr[1] || arr[0];
+  const span = Math.max(1, b.t - a.t);
+  const k = Math.min(1, Math.max(0, (now - a.t) / span));
+  p.x = a.x + (b.x - a.x) * k;
+  p.y = a.y + (b.y - a.y) * k;
+  p.vx = b.vx; p.vy = b.vy;
+  p.h = b.h; p.crouching = b.crouching; p.face = b.face; p.state = b.state;
+}
+
+/* =====================================================================
+ *  十一、渲染
+ * ===================================================================*/
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+function setupCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+setupCanvas();
+
+function camera(game) {
+  const a = game.players.p1, b = game.players.p2;
+  const mid = (a.x + b.x) / 2;
+  const dist = Math.abs(a.x - b.x);
+  // 两人离得远就拉远镜头（缩小），鼓励走在一起
+  const scale = Math.max(0.55, Math.min(1, W / (dist + 260)));
+  let camX = mid - W / (2 * scale);
+  camX = Math.max(0, Math.min(camX, game.level.width - W / scale));
+  return { x: camX, scale };
+}
+
+function drawBackground(game) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, "#2b2d42"); g.addColorStop(1, "#4a4e69");
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // 远处山丘（视差）
+  const cam = camera(game);
+  ctx.fillStyle = "rgba(58,61,82,.7)";
+  for (let i = 0; i < 6; i++) {
+    const x = i * 260 - (cam.x * 0.25) % (6 * 260);
+    ctx.beginPath(); ctx.moveTo(x, H); ctx.lineTo(x + 130, 330); ctx.lineTo(x + 260, H); ctx.fill();
+  }
+}
+
+function drawLevel(game) {
+  const cam = camera(game);
+  const ox = -cam.x * cam.scale;
+  const sc = cam.scale;
+  ctx.save();
+  ctx.translate(ox, 0); ctx.scale(sc, sc);
+
+  const { level } = game;
+  // 平台
+  for (const s of level.platforms) {
+    ctx.fillStyle = "#3d4054";
+    ctx.fillRect(s.x, s.y, s.w, s.h);
+    ctx.fillStyle = "#6ee7b7";
+    ctx.fillRect(s.x, s.y, s.w, 4);
+  }
+  // 高墙
+  for (const w of level.walls) {
+    ctx.fillStyle = "#4a4d63";
+    ctx.fillRect(w.x, w.y, w.w, w.h);
+    ctx.fillStyle = "#94a3b8";
+    ctx.fillRect(w.x - 2, w.y, w.w + 4, 4);
+    ctx.fillStyle = "rgba(255,255,255,.08)";
+    ctx.fillRect(w.x + 4, w.y + 8, w.w - 8, w.h - 16);
+  }
+  // 尖刺
+  for (const s of level.spikes) {
+    ctx.fillStyle = "#e5e7eb";
+    const n = Math.floor(s.w / 14);
+    for (let i = 0; i < n; i++) {
+      const x = s.x + i * 14;
+      ctx.beginPath(); ctx.moveTo(x, s.y + s.h); ctx.lineTo(x + 7, s.y); ctx.lineTo(x + 14, s.y + s.h); ctx.fill();
+    }
+  }
+  // 机关板
+  for (const pl of level.plates) {
+    const pressed = [game.players.p1, game.players.p2].some(p => p.state === "normal" && aabb(p.x, p.y, p.w, p.h, pl.x, pl.y, pl.w, pl.h));
+    ctx.fillStyle = pressed ? "#22c55e" : "#64748b";
+    ctx.beginPath(); ctx.arc(pl.x + pl.w / 2, pl.y + pl.h / 2, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#0f172a"; ctx.font = "10px sans-serif"; ctx.textAlign = "center"; ctx.fillText("●", pl.x + pl.w / 2, pl.y + pl.h / 2 + 3);
+  }
+  // 门
+  for (const g of level.gates) {
+    const openY = g.open ? g.y - 90 : g.y;   // 打开时滑上去
+    ctx.globalAlpha = g.open ? 0.25 : 0.9;
+    ctx.fillStyle = "#f59e0b";
+    ctx.fillRect(g.x, openY, g.w, g.h);
+    ctx.fillStyle = "#7c2d12";
+    for (let i = 0; i < 3; i++) ctx.fillRect(g.x + 8, openY + 20 + i * 30, g.w - 16, 10);
+    ctx.globalAlpha = 1;
+  }
+  // 桥（左右锚点 + 桥板）
+  for (const b of level.bridges) {
+    ctx.fillStyle = "rgba(148,163,184,.25)";
+    ctx.fillRect(b.anchorL.x, b.anchorL.y, b.anchorL.w, b.anchorL.h);
+    ctx.fillRect(b.anchorR.x, b.anchorR.y, b.anchorR.w, b.anchorR.h);
+    ctx.fillStyle = b.active ? "#b45309" : "rgba(180,83,9,.25)";
+    ctx.fillRect(b.gapX, b.plankY, b.gapW, 20);
+    if (b.active) { ctx.fillStyle = "#92400e"; for (let i = 0; i < b.gapW; i += 24) ctx.fillRect(b.gapX + i, b.plankY, 12, 20); }
+  }
+  // 检查点
+  for (let i = 0; i < level.checkpoints.length; i++) {
+    const cp = level.checkpoints[i];
+    const reached = game.checkpointIndex >= i;
+    ctx.fillStyle = reached ? "#4ade80" : "#475569";
+    ctx.beginPath(); ctx.moveTo(cp.x, cp.y + 20); ctx.lineTo(cp.x + 12, cp.y + 34); ctx.lineTo(cp.x + 24, cp.y + 20); ctx.fill();
+    ctx.fillRect(cp.x + 10, cp.y + 34, 4, 26);
+  }
+  // 终点旗帜
+  const g = level.goal;
+  ctx.fillStyle = "#94a3b8"; ctx.fillRect(g.x, g.y, 4, g.h);
+  const fl = Math.floor(performance.now() / 300) % 2;
+  ctx.fillStyle = fl ? "#fff" : "#111";
+  for (let i = 0; i < 4; i++) ctx.fillRect(g.x + 4, g.y + i * 14, 20, 7);
+  ctx.fillStyle = "rgba(255,255,255,.9)"; ctx.font = "bold 14px sans-serif"; ctx.textAlign = "center";
+  ctx.fillText("🏁 终点", g.x + 34, g.y + g.h / 2 + 5);
+
+  ctx.restore();
+}
+
+function drawPlayer(p, isAI) {
+  // 无敌闪烁：每隔 100ms 忽隐忽现
+  if (p.invincibleUntil > performance.now() && Math.floor(performance.now() / 100) % 2 === 0) ctx.globalAlpha = 0.35;
+
+  const x = p.x, y = p.y, w = p.w, h = p.h;
+  // 身体（圆角矩形）
+  const r = 6;
+  ctx.fillStyle = p.color;
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); ctx.fill();
+  // 头带/眼睛
+  ctx.fillStyle = p.dark;
+  ctx.fillRect(x + 3, y + 5, w - 6, 6);
+  const eyeY = y + 14;
+  const ex = p.face > 0 ? x + w - 8 : x + 8;
+  ctx.fillStyle = "#fff";
+  ctx.beginPath(); ctx.arc(ex, eyeY, 3.5, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#111";
+  ctx.beginPath(); ctx.arc(ex + p.face, eyeY, 1.7, 0, Math.PI * 2); ctx.fill();
+  // AI 头顶标记
+  if (isAI) { ctx.fillStyle = "rgba(255,255,255,.7)"; ctx.font = "10px sans-serif"; ctx.textAlign = "center"; ctx.fillText("AI", x + w / 2, y - 4); }
+  ctx.globalAlpha = 1;
+}
+
+function drawPopups(game) {
+  const cam = camera(game);
+  const now = performance.now();
+  for (let i = game.popups.length - 1; i >= 0; i--) {
+    const pp = game.popups[i];
+    const age = now - pp.born;
+    if (age > 900) { game.popups.splice(i, 1); continue; }
+    const k = age / 900;
+    const sx = (pp.x - cam.x) * cam.scale;
+    const sy = pp.y - k * 40;
+    ctx.globalAlpha = 1 - k;
+    ctx.fillStyle = pp.color;
+    ctx.font = "bold 20px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(pp.text, sx, sy);
+    ctx.globalAlpha = 1;
+  }
+}
+
+function drawProgressBar(game) {
+  const { level } = game;
+  const bx = 30, bw = W - 60, by = H - 26;
+  ctx.fillStyle = "rgba(0,0,0,.4)";
+  ctx.fillRect(bx, by, bw, 8);
+  const m = (x) => bx + (x / level.width) * bw;
+  ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.arc(m(game.players.p1.x), by + 4, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#3b82f6"; ctx.beginPath(); ctx.arc(m(game.players.p2.x), by + 4, 6, 0, Math.PI * 2); ctx.fill();
+  const dist = Math.round(Math.abs(game.players.p1.x - game.players.p2.x) / 10);
+  ctx.fillStyle = "#9aa0b8"; ctx.font = "11px sans-serif"; ctx.textAlign = "center";
+  ctx.fillText("两人距离 " + dist + " 步 · 太远会拉远镜头哦", W / 2, by - 6);
+}
+
+function render() {
+  if (!game) return;
+  ctx.clearRect(0, 0, W, H);
+  drawBackground(game);
+  drawLevel(game);
+  drawPlayer(game.players.p1, game.slotModes.p1 === "ai");
+  drawPlayer(game.players.p2, game.slotModes.p2 === "ai");
+  drawPopups(game);
+  drawProgressBar(game);
+}
+
+/* =====================================================================
+ *  十二、HUD
+ * ===================================================================*/
+function updateHud() {
+  if (!game) return;
+  document.getElementById("hud-time").textContent = Math.round(game.time) + "s";
+  document.getElementById("hud-coop").textContent = game.coops;
+  document.getElementById("hud-score").textContent = game.score;
+  const dist = Math.round(Math.abs(game.players.p1.x - game.players.p2.x) / 10);
+  document.getElementById("hud-dist").textContent = dist;
+  document.getElementById("hud-room").textContent = net.code ? "房间 " + net.code : (mode === "playing" && game.slotModes.p1 !== "remote" && game.slotModes.p2 !== "remote" ? "本机双人" : "");
+}
+
+/* =====================================================================
+ *  十三、主循环
+ * ===================================================================*/
+let lastT = 0, acc = 0;
+const STEP = 1 / 60;
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, (now - lastT) / 1000 || 0);
+  lastT = now;
+  if (mode === "playing" && game && !game.done) {
+    acc += dt;
+    while (acc >= STEP) { update(game, STEP); acc -= STEP; }
+  }
+  render();
+}
+
+/* =====================================================================
+ *  十四、通关结算
+ * ===================================================================*/
+function onComplete(game) {
+  const timeSec = Math.round(game.time);
+  game.score = Math.max(200, 3000 - timeSec * 8) + game.coops * 60;
+  // 联机模式上报服务器
+  if (net.socket && net.connected) net.socket.emit("levelComplete", { time: timeSec, coops: game.coops });
+  showCompleteScreen(game, null);
+}
+
+function showCompleteScreen(game, leaderboard) {
+  mode = "complete";
+  document.getElementById("complete").classList.remove("hidden");
+  document.getElementById("complete-stat").innerHTML =
+    "用时 <b>" + Math.round(game.time) + "s</b> · 配合 <b>" + game.coops + "</b> 次 · 得分 <b style='color:#4ade80'>" + game.score + "</b>";
+  const lbEl = document.getElementById("complete-lb");
+  if (leaderboard && leaderboard.length) {
+    lbEl.innerHTML = "<div class='sub'>🏆 排行榜</div>" + leaderboard.map((e, i) =>
+      "<div class='lb-row'><span class='rank'>" + (i + 1) + "</span><span class='nm'>" + e.name + "</span><span class='tm'>" + e.time + "s</span><span class='sc'>" + e.score + "</span></div>"
+    ).join("");
+  } else lbEl.innerHTML = "";
+  const hasNext = game.levelIndex < LEVELS.length - 1;
+  document.getElementById("btn-next").style.display = hasNext ? "" : "none";
+}
+
+/* =====================================================================
+ *  十五、模式启动
+ * ===================================================================*/
+function startLocal() {        // 同屏双人
+  AudioSys.resume(); AudioSys.startMusic();
+  currentLevelIndex = 0;
+  game = createGame(0, { p1: "local", p2: "local" });
+  mode = "playing";
+  hideAll();
+}
+function startPractice() {     // 单人练习 + AI
+  AudioSys.resume(); AudioSys.startMusic();
+  currentLevelIndex = 0;
+  game = createGame(0, { p1: "local", p2: "ai" });
+  mode = "playing";
+  hideAll();
+}
+function startOnline(levelIndex) {  // 联机
+  AudioSys.resume(); AudioSys.startMusic();
+  currentLevelIndex = levelIndex;
+  const slot = net.slot;
+  const remote = slot === "p1" ? "p2" : "p1";
+  const modes = { p1: "local", p2: "local" };
+  modes[slot] = "local"; modes[remote] = "remote";
+  game = createGame(levelIndex, modes);
+  snapshots.p1 = []; snapshots.p2 = [];
+  mode = "playing";
+  hideAll();
+}
+function nextLevel() {
+  if (currentLevelIndex < LEVELS.length - 1) currentLevelIndex++;
+  restartLevel();
+}
+function restartLevel() {
+  const slotModes = game.slotModes;
+  game = createGame(currentLevelIndex, slotModes);
+  snapshots.p1 = []; snapshots.p2 = [];
+  mode = "playing";
+  hideAll();
+}
+function hideAll() {
+  for (const id of ["menu", "lobby", "complete"]) document.getElementById(id).classList.add("hidden");
+}
+
+/* =====================================================================
+ *  十六、网络（Socket.io）
+ * ===================================================================*/
+function ensureSocket() {
+  if (typeof io === "undefined") { setMenuMsg("联机需要先启动服务器（npm start）"); return false; }
+  if (!net.socket) {
+    net.socket = io();
+    net.socket.on("connect", () => { net.connected = true; attemptRejoin(); });
+    net.socket.on("disconnect", () => { net.connected = false; setLobbyMsg("连接已断开，正在重连…"); });
+
+    net.socket.on("roomUpdate", (info) => { renderLobby(info); });
+    net.socket.on("error", (e) => { setMenuMsg(e.msg || "出错"); setLobbyMsg(e.msg || "出错"); });
+    net.socket.on("gameStart", (data) => { startOnline(data.levelIndex); });
+    net.socket.on("peerState", (s) => { pushSnapshot(s.slot, s); });
+    net.socket.on("peerDisconnected", (s) => setLobbyMsg("队友已断开，等待重连…"));
+    net.socket.on("peerReconnected", (s) => setLobbyMsg("队友已重连 ✅"));
+    net.socket.on("coopEvent", (d) => { if (game && game.coops < d.coops) game.coops = d.coops; });
+    net.socket.on("hostChanged", () => { net.isHost = true; renderLobby(net.lastRoom); });
+    net.socket.on("levelComplete", (d) => { if (mode === "playing" && game) showCompleteScreen(game, d.leaderboard); });
+    net.socket.on("peerEmoji", (d) => { showPeerEmoji(d); });
+  }
+  return true;
+}
+
+function attemptRejoin() {
+  // 断线重连 / 刷新页面后凭 token 恢复
+  const saved = safeGet("coop-runner-session");
+  if (saved && !net.rejoinTried && net.socket) {
+    net.rejoinTried = true;
+    net.code = saved.code; net.slot = saved.slot; net.token = saved.token; net.name = saved.name;
+    net.socket.emit("joinRoom", { code: saved.code, token: saved.token }, (r) => {
+      if (r && r.ok) {
+        net.slot = r.slot;
+        showLobby();
+        renderLobby(r.room);
+      } else {
+        // 宽限期已过或房间已解散，清空会话
+        safeDel("coop-runner-session");
+      }
+    });
+  }
+}
+
+function createRoom() {
+  AudioSys.resume(); AudioSys.sfx("click");
+  if (!ensureSocket()) return;
+  net.name = "玩家1";
+  net.socket.emit("createRoom", { name: net.name }, (r) => {
+    if (r && r.ok) {
+      net.code = r.code; net.slot = r.slot; net.token = r.token; net.isHost = true;
+      safeSet("coop-runner-session", { code: r.code, slot: r.slot, token: r.token, name: net.name });
+      showLobby(); renderLobby(r.room);
+    } else setMenuMsg(r.msg || "创建失败");
+  });
+}
+
+function joinRoom() {
+  AudioSys.resume(); AudioSys.sfx("click");
+  if (!ensureSocket()) return;
+  const code = document.getElementById("join-code").value.toUpperCase().trim();
+  if (!code) { setMenuMsg("请输入房间号"); return; }
+  net.name = "玩家2";
+  net.socket.emit("joinRoom", { code, name: net.name }, (r) => {
+    if (r && r.ok) {
+      net.code = r.code; net.slot = r.slot; net.token = r.token; net.isHost = false;
+      safeSet("coop-runner-session", { code: r.code, slot: r.slot, token: r.token, name: net.name });
+      showLobby(); renderLobby(r.room);
+    } else setMenuMsg(r.msg || "加入失败");
+  });
+}
+
+function showLobby() {
+  hideAll();
+  document.getElementById("lobby").classList.remove("hidden");
+  document.getElementById("lobby-code").textContent = net.code || "----";
+  if (net.lastRoom) renderLobby(net.lastRoom);
+}
+
+function renderLobby(info) {
+  net.lastRoom = info;
+  const hostId = info.host;
+  net.isHost = (info.host === net.socket.id);
+  document.getElementById("lobby-code").textContent = info.code;
+  document.getElementById("hud-room").textContent = "房间 " + info.code;
+  const slotsEl = document.getElementById("lobby-slots");
+  slotsEl.innerHTML = info.slots.map(s => {
+    const color = s.slot === "p1" ? "red" : "blue";
+    const badge = !s.connected ? "<span class='badge wait'>离线</span>" : (s.ready ? "<span class='badge ready'>已准备</span>" : "<span class='badge wait'>未准备</span>");
+    const me = (s.slot === net.slot) ? "（我）" : "";
+    return "<div class='slot-card'><div class='dot " + (s.connected ? color : "gray") + "'></div><div class='name'>" + (s.name || s.slot) + " " + me + "<div class='tag'>" + (s.slot === "p1" ? "红色角色" : "蓝色角色") + "</div></div>" + badge + "</div>";
+  }).join("");
+  const bothReady = info.slots.length === 2 && info.slots.every(s => s.ready && s.connected);
+  document.getElementById("btn-start").disabled = !(net.isHost && bothReady);
+  document.getElementById("btn-ready").textContent = (net.slot && info.slots.find(s => s.slot === net.slot && s.ready)) ? "↩ 取消准备" : "✅ 准备";
+  updateLevelButtons(info.levelIndex);
+}
+
+function updateLevelButtons(li) {
+  [1, 2, 3, 4, 5].forEach(n => {
+    const b = document.getElementById("lv-" + n);
+    b.style.borderColor = (n === li) ? "#22c55e" : "";
+  });
+}
+
+function leaveRoom() {
+  AudioSys.sfx("click");
+  if (net.socket) { net.socket.emit("leaveRoom"); net.socket.disconnect(); net.socket = null; }
+  net.code = null; net.slot = null; net.token = null; net.isHost = false; net.rejoinTried = false; net.connected = false;
+  safeDel("coop-runner-session");
+  AudioSys.stopMusic();
+  showMenu();
+}
+
+function showMenu() {
+  hideAll();
+  document.getElementById("menu").classList.remove("hidden");
+  document.getElementById("hud-room").textContent = "";
+}
+
+/* ---- 快捷表情 ---- */
+function sendEmoji(emoji) {
+  if (!net.socket || !net.connected) return;
+  net.socket.emit("emoji", { emoji });
+  showPeerEmoji({ slot: net.slot, emoji });
+}
+function showPeerEmoji(d) {
+  const emoji = d.emoji || "🙂";
+  if (!game) { setLobbyMsg((d.slot === "p1" ? "红色玩家" : "蓝色玩家") + " 发送了 " + emoji); return; }
+  const p = game.players[d.slot];
+  if (p) game.popups.push({ x: p.x, y: p.y - 40, text: emoji, color: "#fff", born: performance.now() });
+}
+
+/* ---- 存储辅助 ---- */
+function safeGet(k) { try { return JSON.parse(sessionStorage.getItem(k)); } catch (e) { return null; } }
+function safeSet(k, v) { try { sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function safeDel(k) { try { sessionStorage.removeItem(k); } catch (e) {} }
+
+function setMenuMsg(m) { document.getElementById("menu-msg").textContent = m; }
+function setLobbyMsg(m) { document.getElementById("lobby-msg").textContent = m; }
+
+/* =====================================================================
+ *  十七、事件绑定与初始化
+ * ===================================================================*/
+document.getElementById("btn-local").onclick = startLocal;
+document.getElementById("btn-practice").onclick = startPractice;
+document.getElementById("btn-create").onclick = createRoom;
+document.getElementById("btn-join").onclick = joinRoom;
+document.getElementById("btn-ready").onclick = () => { AudioSys.sfx("click"); const el = document.getElementById("btn-ready"); const isReady = el.textContent.includes("取消"); net.socket.emit("ready", { ready: !isReady }); };
+document.getElementById("btn-start").onclick = () => { AudioSys.sfx("click"); net.socket.emit("start"); };
+document.getElementById("btn-leave").onclick = leaveRoom;
+function isOnline() { return !!net.code; }
+document.getElementById("btn-next").onclick = () => { if (isOnline()) showLobby(); else nextLevel(); };
+document.getElementById("btn-retry").onclick = () => { if (isOnline()) showLobby(); else restartLevel(); };
+document.getElementById("btn-menu").onclick = () => { if (isOnline()) leaveRoom(); else { AudioSys.stopMusic(); showMenu(); } };
+document.getElementById("btn-mute").onclick = () => AudioSys.toggleMute();
+[1, 2, 3, 4, 5].forEach(n => document.getElementById("lv-" + n).onclick = () => { if (net.isHost && net.socket) net.socket.emit("setLevel", { levelIndex: n }); });
+document.querySelectorAll(".emoji-bar button").forEach(b => b.onclick = () => { sendEmoji(b.dataset.emoji); });
+
+// 恢复静音设置
+if (safeGet2("coop-runner-muted") === "1") AudioSys.toggleMute();
+function safeGet2(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+
+// 若上次联机会话仍在（页面刷新/网络抖动），自动尝试恢复
+if (safeGet("coop-runner-session")) ensureSocket();
+
+// 启动主循环
+requestAnimationFrame((t) => { lastT = t; requestAnimationFrame(loop); });
+
+// 页面失焦时若在游戏中自动释放按键（已在上方 blur 处理）
+</script>
+</body>
+</html>

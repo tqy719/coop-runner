@@ -1,0 +1,16 @@
+{
+  "name": "coop-runner",
+  "version": "1.0.0",
+  "description": "双人合作闯关跑酷网页小游戏（纯前端 Canvas + Node.js/Socket.io 联机）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=16"
+  },
+  "dependencies": {
+    "socket.io": "^4.7.5"
+  }
+}
