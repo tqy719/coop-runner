@@ -85,6 +85,8 @@ pm2 start server.js --name coop-runner
 
 ### Render 免费部署（推荐，支持完整联机）
 
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/tqy719/coop-runner)
+
 1. 访问 https://render.com → 用 **GitHub 账号登录**并授权；
 2. Dashboard 点 **New +** → **Blueprint** → 选择 `tqy719/coop-runner` 仓库；
 3. 点 **Apply**，Render 会自动 `npm install` 并启动，约 1 分钟拿到 `https://coop-runner.onrender.com` 地址；
