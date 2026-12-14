@@ -1,0 +1,15 @@
+# Render 蓝图（Infrastructure as Code）
+# 在 render.com 用「New + → Blueprint」选择本仓库即可一键部署，
+# 自动 npm install、启动 Node 服务器，并生成 https://xxx.onrender.com 公网地址
+services:
+  - type: web
+    name: coop-runner
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 20

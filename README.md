@@ -81,7 +81,16 @@ npm i -g pm2
 pm2 start server.js --name coop-runner
 ```
 
-如需部署到 **GitHub Pages / 静态托管**：本项目联机依赖 WebSocket 服务器，静态托管只能玩「同屏双人 / 单人练习」，无法联机。联机建议用 Railway / Render / Fly.io 等可跑 Node 的平台。
+如需部署到 **GitHub Pages / 静态托管**：本项目联机依赖 WebSocket 服务器，静态托管只能玩「同屏双人 / 单人练习」，无法联机。
+
+### Render 免费部署（推荐，支持完整联机）
+
+1. 访问 https://render.com → 用 **GitHub 账号登录**并授权；
+2. Dashboard 点 **New +** → **Blueprint** → 选择 `tqy719/coop-runner` 仓库；
+3. 点 **Apply**，Render 会自动 `npm install` 并启动，约 1 分钟拿到 `https://coop-runner.onrender.com` 地址；
+4. 把该地址分享给队友即可联机。
+
+> 注意：Render 免费版闲置 15 分钟后会休眠，下次访问首次加载约需 30 秒唤醒。
 
 ---
 
